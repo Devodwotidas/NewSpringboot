@@ -1,6 +1,5 @@
 package dev.devodwoti.journalapp.controller;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,7 +17,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import dev.devodwoti.journalapp.entity.JournalEntry;
+import dev.devodwoti.journalapp.entity.User;
 import dev.devodwoti.journalapp.service.JournalEntryService;
+import dev.devodwoti.journalapp.service.UserService;
 
 
 @RestController 
@@ -29,24 +30,32 @@ public class JournalEntryControllerV2 {
     @Autowired 
     private JournalEntryService journalEntryService;
 
-    @GetMapping
-    public List<JournalEntry> getAll() {
-        return journalEntryService.getAll();
+    @Autowired
+    private UserService userService;
+
+    @GetMapping("{userName}")
+    public ResponseEntity<?> getAllJournalEntriesOfUser(@PathVariable String userName) {
+        User user = userService.findByUserName(userName);
+        List<JournalEntry> all = user.getJournalEntries();
+        if (all != null && !all.isEmpty()) {
+            return new ResponseEntity<>(all, HttpStatus.OK);
+        }
+        return new ResponseEntity<>(HttpStatus.NOT_FOUND); 
     }
 
-    @PostMapping
-    public ResponseEntity<JournalEntry> createEntry(@RequestBody JournalEntry myEntry) {
-        try {myEntry.setDate(LocalDateTime.now());
-        journalEntryService.saveEntry(myEntry);
-        return new ResponseEntity<>(myEntry , HttpStatus.CREATED);
+    @PostMapping("{userName}")
+    public ResponseEntity<JournalEntry> createEntry(@RequestBody JournalEntry myEntry , @PathVariable String userName) {
+         try {
+            journalEntryService.saveEntry(myEntry,userName);
+            return new ResponseEntity<>(myEntry , HttpStatus.CREATED);
         }
         catch(Exception e) {
             return new ResponseEntity<>(HttpStatus.BAD_REQUEST);
         }
     }
     
-    @GetMapping("id/{id}")
-    public ResponseEntity<JournalEntry> getJournalEntryBymyId(@PathVariable ("id") ObjectId myId) {
+    @GetMapping("id/{myId}")
+    public ResponseEntity<JournalEntry> getJournalEntryBymyId(@PathVariable ObjectId myId) {
         Optional<JournalEntry> journalEntry = journalEntryService.findbyId(myId);
         if (journalEntry.isPresent()) {
             return new ResponseEntity<>(journalEntry.get(), HttpStatus.OK);
@@ -54,22 +63,26 @@ public class JournalEntryControllerV2 {
         return new ResponseEntity<>(HttpStatus.NOT_FOUND);
     }
 
-    @DeleteMapping("id/{id}")
-    public ResponseEntity<?> deleteJournalEntryById(@PathVariable ("id") ObjectId myId) {
-        journalEntryService.deleteById(myId);
-        return new ResponseEntity<>(HttpStatus.ACCEPTED);
+    @DeleteMapping("id/{userName}/{myId}")
+    public ResponseEntity<?> deleteJournalEntryById(@PathVariable ObjectId myId , @PathVariable String userName) {
+        journalEntryService.deleteById(myId , userName);
+        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 
-    @PutMapping("id/{id}") 
-    public JournalEntry updateJournalById(@PathVariable ObjectId id , @RequestBody JournalEntry newEntry) {
-        JournalEntry old = journalEntryService.findbyId(id).orElse(null);
+    @PutMapping("id/{userName}/{myId}") 
+    public ResponseEntity<?> updateJournalById(
+        @PathVariable ObjectId myId , 
+        @RequestBody JournalEntry newEntry,
+        @PathVariable String userName
+    ) {
+        JournalEntry old = journalEntryService.findbyId(myId).orElse(null);
         if(old != null) {
             old.setTitle(newEntry.getTitle() != null && !newEntry.getTitle().equals(" ") ? newEntry.getTitle() : old.getTitle());
             old.setContent(newEntry.getContent() != null && !newEntry.getContent().equals(" ") ? newEntry.getContent() : old.getContent());
             journalEntryService.saveEntry(old);
-            return old;
+            return new ResponseEntity<>(HttpStatus.OK);
         }
-        return null;
+        return new ResponseEntity<>(HttpStatus.NOT_FOUND);
     }
 }
 
